@@ -1,9 +1,10 @@
 // The documents: the open section in the list, and on the page of the commands their folds and the search
 export default function book() {
-    const nav = document.querySelector(".book nav");
-    const links = new Map([...nav.querySelectorAll("a")].map((link) => [link.hash.slice(1), link]));
-    const heads = [...document.querySelectorAll(".book article [id]")].filter((head) => links.has(head.id));
-    let open = null, waits = 0;
+    const nav = document.querySelector('.book nav');
+    const links = new Map([...nav.querySelectorAll('a')].map((link) => [link.hash.slice(1), link]));
+    const heads = [...document.querySelectorAll('.book article [id]')].filter((head) => links.has(head.id));
+    let open = null,
+        waits = 0;
 
     function follow() {
         waits = 0;
@@ -11,8 +12,8 @@ export default function book() {
         const link = links.get((head ?? heads[0]).id);
 
         if (link !== open) {
-            open?.removeAttribute("aria-current");
-            link.setAttribute("aria-current", "true");
+            open?.removeAttribute('aria-current');
+            link.setAttribute('aria-current', 'true');
             open = link;
             const above = link.offsetTop - nav.scrollTop;
 
@@ -24,9 +25,9 @@ export default function book() {
 
     function scrolled() {
         if (!nav.isConnected) {
-            removeEventListener("scroll", scrolled);
-            removeEventListener("hashchange", reveal);
-            removeEventListener("keydown", pressed);
+            removeEventListener('scroll', scrolled);
+            removeEventListener('hashchange', reveal);
+            removeEventListener('keydown', pressed);
         } else {
             waits ||= requestAnimationFrame(follow);
         }
@@ -36,23 +37,23 @@ export default function book() {
     function reveal() {
         const fold = document.getElementById(location.hash.slice(1));
 
-        if (fold?.matches("details")) {
+        if (fold?.matches('details')) {
             fold.open = true;
         }
     }
 
-    const box = document.getElementById("find");
+    const box = document.getElementById('find');
 
     function pressed(event) {
-        if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.target.closest("input, textarea, select")) {
+        if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.target.closest('input, textarea, select')) {
             event.preventDefault();
             box?.focus();
         }
     }
 
-    addEventListener("scroll", scrolled, { passive: true });
-    addEventListener("hashchange", reveal);
-    addEventListener("keydown", pressed);
+    addEventListener('scroll', scrolled, { passive: true });
+    addEventListener('hashchange', reveal);
+    addEventListener('keydown', pressed);
     follow();
     reveal();
 
@@ -61,19 +62,19 @@ export default function book() {
     }
 
     // What the search shows or hides as a whole: a command, or a part of a section
-    const units = [...document.querySelectorAll(".fold, .part")].map((unit) => ({
+    const units = [...document.querySelectorAll('.fold, .part')].map((unit) => ({
         unit,
         text: unit.textContent.toLowerCase(),
-        head: unit.querySelector("summary, h2, h3").textContent.toLowerCase(),
-        link: links.get(unit.id || unit.querySelector("h2")?.id),
-        lines: [...unit.querySelectorAll("tr, article p, .fold-body p, li, pre")],
-        hit: unit.querySelector(".hit"),
+        head: unit.querySelector('summary, h2, h3').textContent.toLowerCase(),
+        link: links.get(unit.id || unit.querySelector('h2')?.id),
+        lines: [...unit.querySelectorAll('tr, article p, .fold-body p, li, pre')],
+        hit: unit.querySelector('.hit')
     }));
-    const groups = [...document.querySelectorAll(".group")];
+    const groups = [...document.querySelectorAll('.group')];
     const marks = window.Highlight && new Highlight();
 
     if (marks) {
-        CSS.highlights.set("found", marks);
+        CSS.highlights.set('found', marks);
     }
 
     function mark(unit, words) {
@@ -95,9 +96,9 @@ export default function book() {
 
     // An option stays in the letters of a terminal
     function piece(cell, i) {
-        const part = document.createElement(i || !cell.matches("td") ? "span" : "code");
+        const part = document.createElement(i || !cell.matches('td') ? 'span' : 'code');
         part.textContent = cell.textContent.trim();
-        return i ? [" ", part] : [part];
+        return i ? [' ', part] : [part];
     }
 
     function find() {
@@ -131,31 +132,31 @@ export default function book() {
             const [lead] = group.children;
 
             // A section keeps its title above the parts that were found
-            if (lead.matches(".part")) {
-                lead.classList.toggle("bare", lead.hidden);
+            if (lead.matches('.part')) {
+                lead.classList.toggle('bare', lead.hidden);
                 lead.hidden = false;
             }
         }
 
-        document.getElementById("found").textContent = words.length ? `${count} found` : "";
-        document.getElementById("none").hidden = count > 0;
-        document.querySelector(".book").classList.toggle("searching", words.length > 0);
+        document.getElementById('found').textContent = words.length ? `${count} found` : '';
+        document.getElementById('none').hidden = count > 0;
+        document.querySelector('.book').classList.toggle('searching', words.length > 0);
         follow();
     }
 
-    box.addEventListener("input", find);
-    box.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-            box.value = "";
+    box.addEventListener('input', find);
+    box.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            box.value = '';
             find();
-        } else if (event.key === "Enter") {
-            const first = units.find(({ unit }) => !unit.hidden && !unit.matches(".bare"))?.unit;
+        } else if (event.key === 'Enter') {
+            const first = units.find(({ unit }) => !unit.hidden && !unit.matches('.bare'))?.unit;
 
-            if (first?.matches("details")) {
+            if (first?.matches('details')) {
                 first.open = true;
-                first.querySelector("summary").focus();
+                first.querySelector('summary').focus();
             } else {
-                first?.querySelector("h2").scrollIntoView();
+                first?.querySelector('h2').scrollIntoView();
             }
         }
     });

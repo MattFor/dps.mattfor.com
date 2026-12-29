@@ -1,0 +1,10 @@
+__pycache__
+*.py[cod]
+dist
+.venv
+.pytest_cache
+.ruff_cache
+.idea
+.vscode
+*.swp
+*~

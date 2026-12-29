@@ -1,13 +1,16 @@
-# Builds https://dps.mattfor.com from site/ and docs/ into dist/site: make site
+# Builds https://dps.mattfor.com from site/ and discord-profile-studio into dist/site: make site
 import base64
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict
+import tempfile
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,7 @@ from zipfile import ZipFile
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from discord_profile_studio import __version__
 from discord_profile_studio.gui.components.icons import ICONS
 from discord_profile_studio.models import ActivityType, Favourite, Presence, Widget
 from discord_profile_studio.models.profile import Profile
@@ -32,9 +36,22 @@ OUT = ROOT / "dist" / "site"
 SHORT = 30
 ADDRESS = "https://dps.mattfor.com"
 REPO = "https://github.com/MattFor/discord-profile-studio"
+SITE_REPO = "https://github.com/MattFor/dps.mattfor.com"
 # The installers of the newest release start with this
 FILES = f"{REPO}/releases/latest/download/Discord-Profile-Studio"
-FONTS = ROOT / "src/discord_profile_studio/assets/fonts"
+SHARE_IMAGE = f"{ADDRESS}/images/share.png"
+OG_IMAGE_ALT = (
+    "The start page of Discord Profile Studio, with its logo on a train of gears and a card to edit"
+)
+LICENCE = "https://opensource.org/license/mit"
+ROBOTS_INDEX = "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+AUTHOR: dict[str, str] = {
+    "@type": "Person",
+    "@id": "https://mattfor.com/#person",
+    "name": "MattFor",
+    "url": "https://mattfor.com/",
+}
+FREE_OFFER: dict[str, str] = {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
 LATIN = "U+20-24F,U+2010-2027,U+2190-2193,U+20AC,U+2212"
 OTHER = "U+250-52F,U+530-5FF,U+E00-EFF,U+10A0-10FF,U+1C90-1CBF,U+1E00-1EFF,U+3000-9FFF,U+AC00-D7AF"
 
@@ -59,23 +76,23 @@ DOCS = {
         "Every dps command, option and setting of Discord Profile Studio, with examples.",
     ),
 }
-# The icon of each section, and the picture of some. The first page also has a map of the window
+# The icon of each section, and the picture (with alt text) of some. The first page also has a map
 CHAPTERS = {
-    "requirements": ("check", ""),
-    "start-the-window": ("terminal", ""),
-    "the-three-panes": ("screen", ""),
-    "the-favourites-list": ("favourite", ""),
-    "the-presence-tab": ("application", "guide-presence"),
-    "the-widgets-tab": ("widget", "guide-widgets"),
-    "the-profile-tab": ("profile", "guide-profile"),
-    "the-account-tab": ("key", ""),
-    "show-and-stop-a-presence": ("time", ""),
-    "favourite-gifs": ("images", "gifs"),
-    "the-tray": ("tray", ""),
-    "the-browser-extension": ("browser", ""),
-    "desktop-players": ("music", ""),
-    "ai-agents-mcp": ("terminal", ""),
-    "another-program": ("copy", ""),
+    "requirements": ("check", "", ""),
+    "start-the-window": ("terminal", "", ""),
+    "the-three-panes": ("screen", "", ""),
+    "the-favourites-list": ("favourite", "", ""),
+    "the-presence-tab": ("application", "guide-presence", "The Presence tab in the studio window"),
+    "the-widgets-tab": ("widget", "guide-widgets", "The Widgets tab in the studio window"),
+    "the-profile-tab": ("profile", "guide-profile", "The Profile tab in the studio window"),
+    "the-account-tab": ("key", "", ""),
+    "show-and-stop-a-presence": ("time", "", ""),
+    "favourite-gifs": ("images", "gifs", "The Favourite GIFs dialog in the studio window"),
+    "the-tray": ("tray", "", ""),
+    "the-browser-extension": ("browser", "", ""),
+    "desktop-players": ("music", "", ""),
+    "ai-agents-mcp": ("terminal", "", ""),
+    "another-program": ("copy", "", ""),
 }
 # Name, section, and the place in the picture: left, top, width and height, in pixels
 MAP = (
@@ -124,6 +141,29 @@ PAGES = {
 }
 
 
+def find_app() -> Path:
+    if given := os.environ.get("DPS_APP"):
+        path = Path(given).expanduser().resolve()
+        if (path / "src/discord_profile_studio").is_dir():
+            return path
+        msg = f"DPS_APP does not point to a discord-profile-studio repository: {path}."
+        raise SystemExit(msg)
+
+    for candidate in (
+        ROOT / "../../development/python/discord-profile-studio",
+        ROOT / "../discord-profile-studio",
+    ):
+        path = candidate.resolve()
+        if (path / "src/discord_profile_studio").is_dir():
+            return path
+
+    msg = (
+        "Discord Profile Studio repository not found; "
+        "set DPS_APP or clone it to ../discord-profile-studio."
+    )
+    raise SystemExit(msg)
+
+
 def slug(text: str) -> str:
     return re.sub(r"[^\w-]", "", text.lower().replace(" ", "-"))
 
@@ -139,9 +179,9 @@ def address(link: str) -> str:
 
 
 # The text of a document, and the list of its sections
-def document(name: str) -> tuple[str, str]:
+def document(app: Path, name: str) -> tuple[str, str]:
     parser = MarkdownIt("commonmark").enable("table")
-    text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+    text = (app / "docs" / name).read_text(encoding="utf-8")
     # The guide is in the window as well, and only there it needs to say so
     text = re.sub(r"\s+This guide\s+is also in the window: [^.]*\.", "", text)
     tokens = parser.parse(text)
@@ -184,11 +224,12 @@ def document(name: str) -> tuple[str, str]:
 
 # The files of the browser extension. The one for Firefox is in site/download, with the
 # signature of Mozilla
-def packages() -> None:
-    subprocess.run([sys.executable, ROOT / "tools/extension.py"], cwd=ROOT, check=True)  # noqa: S603
+def packages(app: Path) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, app / "tools/extension.py"], cwd=tmp, check=True)  # noqa: S603
 
-    for file in (ROOT / "dist").glob("discord-profile-studio*.zip"):
-        shutil.copy(file, OUT / "download")
+        for file in (Path(tmp) / "dist").glob("discord-profile-studio*.zip"):
+            shutil.copy(file, OUT / "download")
 
     # Firefox looks here for a newer one
     signed = OUT / "download/discord-profile-studio.xpi"
@@ -284,8 +325,8 @@ def addon_page(name: str, entry: dict[str, Any]) -> str:
     )
 
 
-def languages() -> str:
-    found = json.loads((SITE / "languages/index.json").read_text(encoding="utf-8"))
+def languages(app: Path) -> str:
+    found = json.loads((app / "languages/index.json").read_text(encoding="utf-8"))
     names = [("en", "English"), *((entry["code"], entry["name"]) for entry in found)]
     return "\n".join(
         f'<li><button type="button" lang="{code}" data-code="{code}" '
@@ -378,19 +419,19 @@ CLOCKS = {ActivityType.LISTENING: "listening", ActivityType.WATCHING: "watching"
 
 
 # The brush and the hammer of the program's icon, without its gear and the mark on it
-def tools() -> str:
-    icon = (ROOT / "tools/icons/icon.svg").read_text(encoding="utf-8")
+def tools(app: Path) -> str:
+    icon = (app / "tools/icons/icon.svg").read_text(encoding="utf-8")
     paths = re.findall(r"<path[^>]*/>", icon)
     return "".join(path for path in paths if not re.search(r"#5865F2|transform", path))
 
 
 # The logo of the site. The gear alone stays clear in a browser tab
-def logo(*, alone: bool = False) -> str:
+def logo(app: Path, *, alone: bool = False) -> str:
     x, y = MIDDLE
     box = f"{x - 90} {y - 90} 180 180" if alone else "0 0 256 256"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" class="mark" viewBox="{box}" '
-        f'width="40" height="40" aria-hidden="true">{"" if alone else tools()}'
+        f'width="40" height="40" aria-hidden="true">{"" if alone else tools(app)}'
         f'<g transform="translate({x} {y}) scale({SCALE})">'
         f'<path data-teeth="8" fill="#5865f2" transform="rotate(22.5)" d="{gear(8)}"/>'
         f'<path fill="none" stroke="#fff" stroke-width=".75" stroke-linecap="round" d="{LINES}"/>'
@@ -399,7 +440,7 @@ def logo(*, alone: bool = False) -> str:
 
 
 # Gears in a row. Each one sits where its teeth fit those of the gear before it
-def train(gears: tuple[tuple[str, int, float, str], ...]) -> str:
+def train(app: Path, gears: tuple[tuple[str, int, float, str], ...]) -> str:
     drawn: list[str] = []
     x, y, turn, before = 0.0, 0.0, 0.0, 0
 
@@ -429,7 +470,7 @@ def train(gears: tuple[tuple[str, int, float, str], ...]) -> str:
             left, top = x - MIDDLE[0] / SCALE, y - MIDDLE[1] / SCALE
             size = f"left:{left:.2f}em;top:{top:.2f}em;width:{256 / SCALE:.2f}em"
             box = 'viewBox="0 0 256 256"'
-            drawn.insert(0, f'<svg class="gear tools" {box} style="{size}">{tools()}</svg>')
+            drawn.insert(0, f'<svg class="gear tools" {box} style="{size}">{tools(app)}</svg>')
 
     return "\n".join(drawn)
 
@@ -652,7 +693,8 @@ def rail() -> str:
 
 
 # The letters of the site in one small file, the other scripts in one that only their words load
-def fonts() -> None:
+def fonts(app: Path) -> None:
+    source_dir = app / "src/discord_profile_studio/assets/fonts"
     (OUT / "fonts").mkdir()
 
     for source, name in (
@@ -665,12 +707,12 @@ def fonts() -> None:
                 continue
 
             command = ["uv", "run", "-q", "--no-project", "--with", "fonttools[woff]==4.60.1"]
-            command += ["pyftsubset", FONTS / f"{source}.ttf", f"--unicodes={ranges}"]
+            command += ["pyftsubset", source_dir / f"{source}.ttf", f"--unicodes={ranges}"]
             command += ["--flavor=woff2", "--layout-features=*"]
             command.append(f"--output-file={OUT}/fonts/{name}{part}.woff2")
             subprocess.run(command, check=True)  # noqa: S603
 
-    shutil.copy(FONTS / "OFL.txt", OUT / "fonts")
+    shutil.copy(source_dir / "OFL.txt", OUT / "fonts")
 
 
 # The commands of the reference: each one is folded under its group, with its first sentence
@@ -774,9 +816,9 @@ def chapters(text: str, *, first: bool) -> str:
             raise ValueError(msg)
 
         title, mark_, rest = found.groups()
-        sign, name = CHAPTERS[mark_]
+        sign, name, alt = CHAPTERS[mark_]
         size = (500, 316) if name == "gifs" else (890, 480)
-        picture_ = shot(name, "", *size) if name else ""
+        picture_ = shot(name, alt, *size) if name else ""
         inner = "".join(fold(*row) for other in others for row in re.findall(HEADING, other, re.S))
         drawn.append(
             f'<section class="plate chapter group"><div class="part"><header>'
@@ -795,10 +837,10 @@ def mark(name: str) -> str:
 
 
 # What a page says before the first release has another text after it
-def released(body: str) -> str:
+def released(app: Path, body: str) -> str:
     asked = subprocess.run(  # noqa: S603
         [shutil.which("git") or "git", "tag", "--list", "v*"],
-        cwd=ROOT,
+        cwd=app,
         capture_output=True,
         text=True,
         check=True,
@@ -809,15 +851,315 @@ def released(body: str) -> str:
     return re.sub(r"<!-- (?:released|before|end) -->\n?", "", body)
 
 
+def file_date(repo: Path, path: Path) -> str:
+    git = shutil.which("git") or "git"
+    rel = path.relative_to(repo)
+    asked = subprocess.run(  # noqa: S603
+        [git, "log", "-1", "--format=%cs", "--", str(rel)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if asked.returncode == 0 and asked.stdout.strip():
+        return asked.stdout.strip()
+
+    head = subprocess.run(  # noqa: S603
+        [git, "log", "-1", "--format=%cs"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if head.returncode == 0 and head.stdout.strip():
+        return head.stdout.strip()
+
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).date().isoformat()
+
+
+def lastmod(*sources: tuple[Path, Path]) -> str:
+    return max(file_date(repo, path) for repo, path in sources)
+
+
+def json_ld(graph: list[dict[str, Any]]) -> str:
+    payload = {"@context": "https://schema.org", "@graph": graph}
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{body}</script>'
+
+
+def breadcrumbs(items: list[tuple[str, str]]) -> dict[str, Any]:
+    return {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": label, "item": url}
+            for i, (label, url) in enumerate(items, 1)
+        ],
+    }
+
+
+def website_ref() -> dict[str, Any]:
+    return {
+        "@type": "WebSite",
+        "@id": f"{ADDRESS}/#website",
+        "name": "Discord Profile Studio",
+        "url": f"{ADDRESS}/",
+    }
+
+
+def app_ref() -> dict[str, Any]:
+    return {
+        "@type": "SoftwareApplication",
+        "@id": f"{ADDRESS}/#app",
+        "name": "Discord Profile Studio",
+        "url": f"{ADDRESS}/",
+    }
+
+
+def page_graph(
+    path: str,
+    title: str,
+    description: str,
+    shelf: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    url = f"{ADDRESS}/" if path == "index.html" else f"{ADDRESS}/{path}"
+
+    if path == "index.html":
+        return [
+            {
+                **website_ref(),
+                "description": description,
+                "inLanguage": "en",
+                "author": AUTHOR,
+            },
+            {
+                **app_ref(),
+                "description": description,
+                "image": SHARE_IMAGE,
+                "applicationCategory": "DesignApplication",
+                "operatingSystem": "Windows, macOS, Linux",
+                "softwareVersion": __version__,
+                "license": LICENCE,
+                "codeRepository": REPO,
+                "downloadUrl": f"{REPO}/releases/latest",
+                "offers": FREE_OFFER,
+                "author": AUTHOR,
+            },
+        ]
+
+    if path == "designs.html":
+        items = [
+            {
+                "@type": "ListItem",
+                "position": i,
+                "name": read(name).name,
+                "url": f"{ADDRESS}/designs.html#{name}",
+                "image": f"{ADDRESS}/designs/{name}.png",
+                "description": about,
+            }
+            for i, (name, about) in enumerate(DESIGNS, 1)
+        ]
+        return [
+            website_ref(),
+            {
+                "@type": "CollectionPage",
+                "name": title,
+                "url": url,
+                "description": description,
+                "image": SHARE_IMAGE,
+                "inLanguage": "en",
+                "author": AUTHOR,
+                "isPartOf": {"@id": f"{ADDRESS}/#website"},
+                "mainEntity": {
+                    "@type": "ItemList",
+                    "numberOfItems": len(items),
+                    "itemListElement": items,
+                },
+            },
+            breadcrumbs([("Discord Profile Studio", f"{ADDRESS}/"), ("Designs", url)]),
+        ]
+
+    if path == "addons.html":
+        items = [
+            {
+                "@type": "ListItem",
+                "position": i,
+                "name": entry["title"],
+                "url": f"{ADDRESS}/addons/{name}.html",
+                "description": entry["about"],
+            }
+            for i, (name, entry) in enumerate(shelf.items(), 1)
+        ]
+        return [
+            website_ref(),
+            {
+                "@type": "CollectionPage",
+                "name": title,
+                "url": url,
+                "description": description,
+                "image": SHARE_IMAGE,
+                "inLanguage": "en",
+                "author": AUTHOR,
+                "isPartOf": {"@id": f"{ADDRESS}/#website"},
+                "mainEntity": {
+                    "@type": "ItemList",
+                    "numberOfItems": len(items),
+                    "itemListElement": items,
+                },
+            },
+            breadcrumbs([("Discord Profile Studio", f"{ADDRESS}/"), ("Addons", url)]),
+        ]
+
+    crumb = MENU.get(path, title.removesuffix(" - Discord Profile Studio"))
+    return [
+        website_ref(),
+        {
+            "@type": "TechArticle",
+            "headline": title,
+            "name": title,
+            "url": url,
+            "description": description,
+            "image": SHARE_IMAGE,
+            "inLanguage": "en",
+            "author": AUTHOR,
+            "isPartOf": {"@id": f"{ADDRESS}/#website"},
+            "about": app_ref(),
+        },
+        breadcrumbs([("Discord Profile Studio", f"{ADDRESS}/"), (crumb, url)]),
+    ]
+
+
+def addon_graph(name: str, entry: dict[str, Any]) -> list[dict[str, Any]]:
+    url = f"{ADDRESS}/addons/{name}.html"
+    card_image = entry.get("card", {}).get("large_image", {}).get("key")
+    valid = isinstance(card_image, str) and card_image.startswith("https://")
+    image = card_image if valid else SHARE_IMAGE
+    author: dict[str, str] = (
+        AUTHOR if entry["author"] == "MattFor" else {"@type": "Person", "name": entry["author"]}
+    )
+    category = "BrowserApplication" if entry["kind"] == "browser" else "UtilitiesApplication"
+    return [
+        website_ref(),
+        {
+            "@type": "SoftwareApplication",
+            "name": entry["title"],
+            "url": url,
+            "description": entry["about"],
+            "image": image,
+            "applicationCategory": category,
+            "operatingSystem": ", ".join(entry["files"].values()),
+            "softwareVersion": entry["version"],
+            "datePublished": entry["added"],
+            "license": LICENCE if entry["licence"] == "MIT" else entry["licence"],
+            "codeRepository": entry["source"],
+            "offers": FREE_OFFER,
+            "author": author,
+        },
+        breadcrumbs(
+            [
+                ("Discord Profile Studio", f"{ADDRESS}/"),
+                ("Addons", f"{ADDRESS}/addons.html"),
+                (entry["title"], url),
+            ]
+        ),
+    ]
+
+
+def llms_txt(shelf: dict[str, dict[str, Any]]) -> str:
+    addon_lines = "\n".join(
+        f"- [{entry['title']}]({ADDRESS}/addons/{name}.html): {entry['about']}"
+        for name, entry in shelf.items()
+    )
+    return (
+        "# Discord Profile Studio\n"
+        "\n"
+        "> Desktop application and command-line tool to design, save and switch Discord profiles, "
+        "Rich Presence cards, widgets and addons on Windows, macOS and Linux.\n"
+        "\n"
+        "Discord Profile Studio is free, open-source software under the MIT licence, created by "
+        "MattFor and KamilKlimas. It supports Windows 10 and 11, macOS 11 or newer, and Linux "
+        "distributions from 2022 or newer, with 63 languages, 12 ready-made designs, a live "
+        "preview, CustomRP preset import, desktop player tracking and a built-in MCP server.\n"
+        "\n"
+        "## Pages\n"
+        "\n"
+        f"- [Home]({ADDRESS}/): Overview, live activity card and widget editor, 63-language "
+        "switcher and installation steps.\n"
+        f"- [Why not CustomRP]({ADDRESS}/customrp.html): Feature comparison with CustomRP and "
+        "steps to import .crp presets.\n"
+        f"- [Designs]({ADDRESS}/designs.html): 12 free Rich Presence, widget and profile designs "
+        "to download and import.\n"
+        f"- [Addons]({ADDRESS}/addons.html): Reviewed browser extensions, programs and scripts "
+        "that drive a Discord profile.\n"
+        f"- [Guide to the window]({ADDRESS}/guide.html): Every part of the window: favourites, "
+        "presence, widgets, profiles, GIFs and bot tokens.\n"
+        f"- [Presences from other programs]({ADDRESS}/programs.html): Browser extension, desktop "
+        "media players, AI agents (MCP) and JSON pipe protocol.\n"
+        f"- [Command line reference]({ADDRESS}/commands.html): Every dps command, option and "
+        "setting, with examples.\n"
+        "\n"
+        "## Addons\n"
+        "\n"
+        f"{addon_lines}\n"
+        "\n"
+        "## Source and downloads\n"
+        "\n"
+        f"- [Product source on GitHub]({REPO}): Source code, issue tracker and addon submission "
+        "form.\n"
+        f"- [Product mirror on Codeberg](https://codeberg.org/MattFor/discord-profile-studio): "
+        "Mirror of the product repository.\n"
+        f"- [Website source on GitHub]({SITE_REPO}): Pages, generator, designs and addon store "
+        "entries.\n"
+        f"- [Releases]({REPO}/releases/latest): Windows installer and portable zip, macOS DMG, "
+        "Linux AppImage, .deb, .rpm and portable archive.\n"
+        "- [PyPI package](https://pypi.org/project/discord-profile-studio/): Python package for "
+        "uv and pipx.\n"
+        f"- [Firefox extension]({ADDRESS}/download/discord-profile-studio.xpi): Signed XPI for "
+        "Firefox, Waterfox and LibreWolf.\n"
+        f"- [Chrome extension]({ADDRESS}/download/discord-profile-studio-chrome.zip): Unpacked "
+        "archive for Chromium browsers.\n"
+    )
+
+
 # Changes with each file that an open page would keep
 def build() -> str:
     files = [SITE / "template.html", SITE / "style.css", *sorted(SITE.glob("*.js"))]
     return hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:8]
 
 
-def page(path: str, title: str, description: str, body: str, head: str = "") -> None:
+def meta_tags(
+    path: str, title: str, description: str, graph: list[dict[str, Any]] | None = None
+) -> str:
     place = "" if path == "index.html" else path
-    here = Path(path).parts[0].removesuffix(".html")
+    canonical = f"{ADDRESS}/{place}"
+    lines = [
+        f'<link rel="canonical" href="{canonical}">',
+        '<meta property="og:type" content="website">',
+        '<meta property="og:site_name" content="Discord Profile Studio">',
+        f'<meta property="og:title" content="{escape(title)}">',
+        f'<meta property="og:description" content="{escape(description)}">',
+        f'<meta property="og:url" content="{canonical}">',
+        f'<meta property="og:image" content="{SHARE_IMAGE}">',
+        '<meta property="og:image:width" content="1200">',
+        '<meta property="og:image:height" content="630">',
+        f'<meta property="og:image:alt" content="{OG_IMAGE_ALT}">',
+        '<meta name="twitter:card" content="summary_large_image">',
+    ]
+    if graph:
+        lines.append(json_ld(graph))
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class PageSpec:
+    path: str
+    title: str
+    description: str
+    meta: str = ""
+    head: str = ""
+
+
+def page(app: Path, spec: PageSpec, body: str) -> None:
+    here = Path(spec.path).parts[0].removesuffix(".html")
     menu = "\n".join(
         f'<a href="/{link}"{" aria-current=page" if Path(link).stem == here else ""}>{text}</a>'
         for link, text in MENU.items()
@@ -825,76 +1167,78 @@ def page(path: str, title: str, description: str, body: str, head: str = "") -> 
     text = (SITE / "template.html").read_text(encoding="utf-8")
 
     for name, value in {
-        "title": escape(title),
-        "description": escape(description),
-        "address": f"{ADDRESS}/{place}",
-        "head": head,
+        "title": escape(spec.title),
+        "description": escape(spec.description),
+        "robots": ROBOTS_INDEX if spec.meta else "noindex",
+        "meta": spec.meta,
+        "head": spec.head,
         "menu": menu,
-        "logo": logo(),
-        "foot": train(FOOT),
+        "logo": logo(app),
+        "foot": train(app, FOOT),
         "cup": f'<svg viewBox="2 2 20 20" aria-hidden="true"><path d="{SIGNS["cup"]}"/></svg>',
         "body": body,
         # In the page itself: a browser draws nothing until it has the style
         "style": (SITE / "style.css").read_text(encoding="utf-8"),
         "build": build(),
         "page": mark("page.js"),
-        "scripts": " ".join(map(mark, SCRIPTS.get(path, ()))),
+        "scripts": " ".join(map(mark, SCRIPTS.get(spec.path, ()))),
     }.items():
         text = text.replace(f"{{{{{name}}}}}", value)
 
-    (OUT / path).write_text(text, encoding="utf-8")
+    (OUT / spec.path).write_text(text, encoding="utf-8")
 
 
-def main() -> None:
-    shutil.rmtree(OUT, ignore_errors=True)
-    shutil.copytree(
-        SITE,
-        OUT,
-        ignore=lambda folder, _: ["pages", "template.html"] if folder == str(SITE) else [],
+def write_extras(app: Path, shelf: dict[str, dict[str, Any]], dates: dict[str, str]) -> None:
+    not_found = (
+        '<section class="intro">'
+        "<h1>Page not found</h1>"
+        "<p>That address does not match any page on Discord Profile Studio.</p>"
+        '<p class="buttons">'
+        '<a class="button strong" href="/">Home</a> '
+        '<a class="button" href="/guide.html">Guide</a> '
+        '<a class="button" href="/designs.html">Designs</a> '
+        '<a class="button" href="/addons.html">Addons</a> '
+        '<a class="button" href="/commands.html">Commands</a>'
+        "</p></section>"
     )
-    (OUT / "images/gear.svg").write_text(logo(alone=True), encoding="utf-8")
-    (OUT / "images/rack.svg").write_text(rack(), encoding="utf-8")
-    fonts()
-    paths: list[str] = []
-    packages()
-    shelf = addons()
-    tiles = [addon(name, entry) for name, entry in shelf.items()]
-    fill = {"languages": languages(), "train": train(TRAIN), "rail": rail(), "brush": BRUSH}
-    fill |= {"layouts": layouts()}
-    fill |= {"addons": "\n".join(tiles), "two addons": "\n".join(tiles[:2])}
-    fill |= {"yes": YES, "no": NO, "files": FILES}
-    made = {name: design(name, about) for name, about in DESIGNS}
-    fill |= {"designs": "\n".join(made.values()), "some": "\n".join([*made.values()][:3])}
+    page(
+        app,
+        PageSpec(
+            "404.html",
+            "Page not found - Discord Profile Studio",
+            "That address does not match any page on Discord Profile Studio.",
+        ),
+        not_found,
+    )
 
-    for source in sorted((SITE / "pages").glob("*.html")):
-        title, description, *lines = source.read_text(encoding="utf-8").split("\n")
-        head, mark_, body = "\n".join(lines).rpartition("<!-- body -->")
-        body = released(body)
-
-        for name, value in fill.items():
-            body = body.replace(f"{{{{{name}}}}}", value)
-
-        body = re.sub(
-            r"\{\{card ([\w-]+)\}\}", lambda found: presence_card(read(found[1]).presence), body
+    # The old addresses of the addons
+    for name in ("extension.html", "extensions.html"):
+        (OUT / name).write_text(
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            "<title>Addons - Discord Profile Studio</title>"
+            '<meta http-equiv="refresh" content="0;url=/addons.html">'
+            f'<link rel="canonical" href="{ADDRESS}/addons.html"></head>'
+            '<body><h1>Addons</h1><p><a href="/addons.html">Addons</a></p></body></html>\n',
+            encoding="utf-8",
         )
-        body = re.sub(
-            r"\{\{bullet (\w+) (\d)\}\}", lambda found: bullet(found[1], int(found[2])), body
-        )
-        body = re.sub(r"\{\{wheel (\w+)\}\}", lambda found: wheel(found[1]), body)
 
-        page(source.name, title, description, body, head if mark_ else "")
-        paths.append(source.name)
+    (OUT / "llms.txt").write_text(llms_txt(shelf), encoding="utf-8")
 
-    (OUT / "addons").mkdir(exist_ok=True)
+    entries = sorted(("" if path == "index.html" else path, date) for path, date in dates.items())
+    rows = "\n".join(
+        f"  <url><loc>{ADDRESS}/{place}</loc><lastmod>{date}</lastmod></url>"
+        for place, date in entries
+    )
+    (OUT / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}\n</urlset>\n',
+        encoding="utf-8",
+    )
 
-    for name, entry in shelf.items():
-        path = f"addons/{name}.html"
-        title = f"{entry['title']} - Addon for Discord Profile Studio"
-        page(path, title, entry["about"], addon_page(name, entry))
-        paths.append(path)
 
+def write_docs(app: Path, shelf: dict[str, dict[str, Any]], dates: dict[str, str]) -> None:
     for name, (path, title, description) in DOCS.items():
-        text, links = document(name)
+        text, links = document(app, name)
 
         if name == "cli.md":
             text = folded(text)
@@ -909,26 +1253,86 @@ def main() -> None:
             f'<div class="book"><nav aria-label="Sections"><ul>{links}</ul></nav>'
             f"<article>{text}</article></div>"
         )
-        page(path, f"{title} - Discord Profile Studio", description, body)
-        paths.append(path)
-
-    # The old addresses of the addons
-    for name in ("extension.html", "extensions.html"):
-        (OUT / name).write_text(
-            '<!doctype html><meta charset="utf-8"><title>Addons</title>'
-            '<meta http-equiv="refresh" content="0;url=/addons.html">'
-            '<a href="/addons.html">Addons</a>\n',
-            encoding="utf-8",
+        full_title = f"{title} - Discord Profile Studio"
+        meta = meta_tags(
+            path, full_title, description, page_graph(path, full_title, description, shelf)
         )
+        page(app, PageSpec(path, full_title, description, meta=meta), body)
+        dates[path] = file_date(app, app / "docs" / name)
 
-    places = ["" if path == "index.html" else path for path in paths]
-    rows = "\n".join(f"  <url><loc>{ADDRESS}/{place}</loc></url>" for place in sorted(places))
-    (OUT / "sitemap.xml").write_text(
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}\n</urlset>\n',
-        encoding="utf-8",
+
+def main() -> None:
+    app = find_app()
+    shutil.rmtree(OUT, ignore_errors=True)
+    shutil.copytree(
+        SITE,
+        OUT,
+        ignore=lambda folder, _: ["pages", "template.html"] if folder == str(SITE) else [],
     )
-    print(f"{len(paths)} pages in {OUT.relative_to(ROOT)}")
+    shutil.copytree(app / "languages", OUT / "languages")
+    (OUT / "images/gear.svg").write_text(logo(app, alone=True), encoding="utf-8")
+    (OUT / "images/rack.svg").write_text(rack(), encoding="utf-8")
+    fonts(app)
+    dates: dict[str, str] = {}
+    packages(app)
+    shelf = addons()
+    tiles = [addon(name, entry) for name, entry in shelf.items()]
+    fill = {
+        "languages": languages(app),
+        "train": train(app, TRAIN),
+        "rail": rail(),
+        "brush": BRUSH,
+    }
+    fill |= {"layouts": layouts()}
+    fill |= {"addons": "\n".join(tiles), "two addons": "\n".join(tiles[:2])}
+    fill |= {"yes": YES, "no": NO, "files": FILES}
+    made = {name: design(name, about) for name, about in DESIGNS}
+    fill |= {"designs": "\n".join(made.values()), "some": "\n".join([*made.values()][:3])}
+
+    for source in sorted((SITE / "pages").glob("*.html")):
+        title, description, *lines = source.read_text(encoding="utf-8").split("\n")
+        head, mark_, body = "\n".join(lines).rpartition("<!-- body -->")
+        body = released(app, body)
+
+        for name, value in fill.items():
+            body = body.replace(f"{{{{{name}}}}}", value)
+
+        body = re.sub(
+            r"\{\{card ([\w-]+)\}\}", lambda found: presence_card(read(found[1]).presence), body
+        )
+        body = re.sub(
+            r"\{\{bullet (\w+) (\d)\}\}", lambda found: bullet(found[1], int(found[2])), body
+        )
+        body = re.sub(r"\{\{wheel (\w+)\}\}", lambda found: wheel(found[1]), body)
+
+        graph = page_graph(source.name, title, description, shelf)
+        spec = PageSpec(
+            source.name,
+            title,
+            description,
+            meta=meta_tags(source.name, title, description, graph),
+            head=head if mark_ else "",
+        )
+        page(app, spec, body)
+        sources_for_date: list[tuple[Path, Path]] = [(ROOT, source)]
+        if source.name == "designs.html":
+            sources_for_date += [(ROOT, p) for p in (SITE / "designs").glob("*.json")]
+        elif source.name == "addons.html":
+            sources_for_date += [(ROOT, p) for p in (SITE / "addons").glob("*/addon.json")]
+        dates[source.name] = lastmod(*sources_for_date)
+
+    (OUT / "addons").mkdir(exist_ok=True)
+
+    for name, entry in shelf.items():
+        path = f"addons/{name}.html"
+        title = f"{entry['title']} - Addon for Discord Profile Studio"
+        meta = meta_tags(path, title, entry["about"], addon_graph(name, entry))
+        page(app, PageSpec(path, title, entry["about"], meta=meta), addon_page(name, entry))
+        dates[path] = max(entry["added"], file_date(ROOT, SITE / "addons" / name / "addon.json"))
+
+    write_docs(app, shelf, dates)
+    write_extras(app, shelf, dates)
+    print(f"{len(dates)} pages in {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

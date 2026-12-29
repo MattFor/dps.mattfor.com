@@ -1,0 +1,6 @@
+*.md
+google*.html
+dist
+site/template.html
+site/pages
+site/designs/*.json

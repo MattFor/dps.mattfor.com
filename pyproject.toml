@@ -1,0 +1,94 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["tests"]
+extend-exclude = [".venv", "build", "dist"]
+
+[tool.ruff.lint]
+select = [
+    "A",
+    "ANN",
+    "ARG",
+    "B",
+    "C4",
+    "COM",
+    "DTZ",
+    "E",
+    "EM",
+    "ERA",
+    "F",
+    "FA",
+    "FBT",
+    "I",
+    "ICN",
+    "ISC",
+    "N",
+    "PERF",
+    "PGH",
+    "PIE",
+    "PL",
+    "PT",
+    "PTH",
+    "RET",
+    "RSE",
+    "RUF",
+    "S",
+    "SIM",
+    "SLF",
+    "T20",
+    "TCH",
+    "TID",
+    "TRY",
+    "UP",
+    "W",
+]
+ignore = [
+    "ANN401",
+    "COM812",
+    "ISC001",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "PLR2004", "S101", "S105", "S106", "SLF001"]
+"tools/**" = ["INP001", "T201"]
+"site/addons/**" = ["T201", "S607"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["discord_profile_studio"]
+combine-as-imports = true
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false
+
+[tool.basedpyright]
+include = ["tools", "tests"]
+exclude = ["**/__pycache__", ".venv", "build", "dist", "tools/icons.py"]
+pythonVersion = "3.12"
+pythonPlatform = "All"
+typeCheckingMode = "recommended"
+reportMissingTypeStubs = "warning"
+reportUnknownMemberType = "warning"
+reportUnknownVariableType = "warning"
+reportUnknownArgumentType = "warning"
+reportUnusedCallResult = "none"
+reportAny = "none"
+reportExplicitAny = "none"
+reportImplicitOverride = "none"
+reportMissingParameterType = "error"
+reportUninitializedInstanceVariable = "none"
+reportPrivateUsage = "error"
+failOnWarnings = false
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"

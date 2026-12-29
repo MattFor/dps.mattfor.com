@@ -1,0 +1,55 @@
+# Discord Profile Studio Website
+
+[![CI](https://github.com/MattFor/dps.mattfor.com/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/MattFor/dps.mattfor.com/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+The website of Discord Profile Studio, a free program that designs whole Discord profiles: guide, designs and addons.
+
+![Four views of dps.mattfor.com: the start page with its live activity card editor, the designs gallery, the addons directory and the interactive window guide](docs/images/showcase.png)
+
+## Features
+
+- An activity card and a widget to edit in the page, saved as a file that the program imports
+- Twelve finished designs with their pictures
+- The addon store, and `tools/store.py`, which checks what people submit
+- The guide and the command reference, built from the texts of the
+  [program](https://github.com/MattFor/discord-profile-studio)
+- Open to every search engine, AI crawler and archive: `robots.txt`, `sitemap.xml`, `llms.txt` and JSON-LD
+
+## Requirements
+
+- Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) to build the site and run Python checks.
+- Node.js 24 or newer for site checks and Prettier.
+- A local clone of [MattFor/discord-profile-studio](https://github.com/MattFor/discord-profile-studio) for docs,
+  translations, fonts, icons and the browser extension.
+
+## Building
+
+Clone the product repository beside this one, or set `DPS_APP` to an existing clone:
+
+```bash
+git clone https://github.com/MattFor/discord-profile-studio
+git clone https://github.com/MattFor/dps.mattfor.com
+cd dps.mattfor.com
+make site
+```
+
+View the built site in `dist/site`:
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 -d dist/site
+```
+
+Run tests and linters:
+
+```bash
+make test
+make lint
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE). By [MattFor](https://github.com/MattFor).
+The bundled web fonts come from Barlow, Chakra Petch, IBM Plex, M PLUS and Noto, under the
+[OFL](https://openfontlicense.org).
+Discord and its logo are trademarks of Discord Inc. This project is not affiliated with Discord.

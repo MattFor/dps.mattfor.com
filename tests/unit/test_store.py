@@ -11,7 +11,6 @@ from typer.testing import CliRunner
 
 ROOT = Path(__file__).parents[2]
 ENTRIES = sorted((ROOT / "site/addons").glob("*/addon.json"))
-FORM = ROOT / ".github/ISSUE_TEMPLATE/addon.yml"
 FILE = "https://github.com/someone/dice/releases/download/v1.0.0/dice.zip"
 BODY = f"""### Name
 
@@ -99,7 +98,12 @@ def test_an_entry_of_the_website_is_whole(store: ModuleType, path: Path) -> None
 
 
 def test_the_form_asks_for_what_the_tool_reads(store: ModuleType) -> None:
-    form = FORM.read_text(encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("dps_site", ROOT / "tools/site.py")
+    assert spec is not None
+    assert spec.loader is not None
+    site_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(site_module)
+    form = (site_module.find_app() / ".github/ISSUE_TEMPLATE/addon.yml").read_text(encoding="utf-8")
 
     for name in (*store.answers(BODY), *store.KINDS):
         assert f"label: {name}\n" in form or f"- {name}\n" in form

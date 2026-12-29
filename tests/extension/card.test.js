@@ -42,7 +42,7 @@ test('a place without a statistic leaves the layout, and each field has its valu
             ['picture', 3, 'a.png'],
             ['stat_1', 1, '318'],
             ['stat_2', 1, '640']
-        ],
+        ]
     );
     const { slots } = surfaces.widget_bottom;
     assert.deepEqual(Object.keys(slots).sort(), ['stat_1.label', 'stat_1.value', 'stat_2.label', 'stat_2.value']);
