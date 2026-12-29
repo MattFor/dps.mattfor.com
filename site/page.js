@@ -132,7 +132,7 @@ async function arrive() {
 
 // A link changes the content and leaves the rest, because a browser draws an empty page between two whole ones
 const texts = new Map();
-const inside = (to) => to.origin === location.origin && /(\/|\.html)$/.test(to.pathname);
+const inside = (to) => to.origin === location.origin && !/\.[^/]+$/.test(to.pathname);
 
 function read({ pathname }) {
     if (!texts.has(pathname)) {

@@ -17,7 +17,7 @@ def test_a_design_opens_and_its_pictures_are_on_the_site(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     [favourite] = from_text(text)
 
-    pictures = re.findall(rf"{ADDRESS}([^\"]+)", text)
+    pictures = re.findall(rf"{ADDRESS}([^\"#]+)", text)
     assert pictures
     assert [name for name in pictures if not (path.parent / name).is_file()] == []
 

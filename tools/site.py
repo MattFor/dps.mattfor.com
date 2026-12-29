@@ -63,17 +63,17 @@ KINDS = {"browser": ("Browser extension", "browser"), "program": ("Program", "te
 # The page of each document, with the words for search engines
 DOCS = {
     "window.md": (
-        "guide.html",
+        "guide/index.html",
         "Guide to the window",
         "Every part of the window: favourites, presence, widgets, profiles, GIFs and bot tokens.",
     ),
     "sources.md": (
-        "programs.html",
+        "programs/index.html",
         "Presences from other programs",
         "How a browser tab, a player, an AI agent or a script shows Discord Rich Presence.",
     ),
     "cli.md": (
-        "commands.html",
+        "commands/index.html",
         "Command line reference",
         "Every dps command, option and setting of Discord Profile Studio, with examples.",
     ),
@@ -112,16 +112,16 @@ MAP = (
     ("Save", "the-bottom-row", 900, 724, 220, 46),
 )
 MENU = {
-    "customrp.html": "Why not CustomRP",
-    "addons.html": "Addons",
-    "commands.html": "Commands",
-    "designs.html": "Designs",
-    "guide.html": "Guide",
+    "customrp": "Why not CustomRP",
+    "addons": "Addons",
+    "commands": "Commands",
+    "designs": "Designs",
+    "guide": "Guide",
 }
 # The scripts of a page, which run each time it opens
 SCRIPTS = {
     "index.html": ("card.js", "start.js"),
-    "addons.html": ("addons.js",),
+    "addons/index.html": ("addons.js",),
     **{path: ("book.js",) for path, *_ in DOCS.values()},
 }
 # The address of a part, its title and its text
@@ -172,14 +172,25 @@ def slug(text: str) -> str:
     return re.sub(r"[^\w-]", "", text.lower().replace(" ", "-"))
 
 
+def route(path: str) -> str:
+    return "/" if path == "index.html" else f"/{path.removesuffix('/index.html')}"
+
+
 # A link between the documents stays on the site, any other file is in the repository
 def address(link: str) -> str:
+    if link.startswith(f"{ADDRESS}/"):
+        path, mark, part = link.removeprefix(f"{ADDRESS}/").partition("#")
+        if path.endswith(".html"):
+            return f"/{path.removesuffix('.html')}{mark}{part}"
+        if path.endswith("/"):
+            return f"/{path.rstrip('/')}{mark}{part}"
+
     if re.match(r"[a-z]+:|#", link):
         return link
 
     path, mark, part = link.partition("#")
     name = Path(path).name
-    return (DOCS[name][0] if name in DOCS else f"{REPO}/blob/master/{name}") + mark + part
+    return (route(DOCS[name][0]) if name in DOCS else f"{REPO}/blob/master/{name}") + mark + part
 
 
 # The text of a document, and the list of its sections
@@ -283,10 +294,10 @@ def addon(name: str, entry: dict[str, Any]) -> str:
     return (
         f'<article class="plate design" data-kinds="{entry["kind"]}">'
         f'<div class="stage">{example(entry)}</div><div class="design-text">'
-        f'<h3><a href="/addons/{name}.html">{escape(entry["title"])}</a></h3>'
+        f'<h3><a href="/addons/{name}">{escape(entry["title"])}</a></h3>'
         f'<p class="note">{KINDS[entry["kind"]][0]} by {escape(entry["author"])}</p>'
         f"<p>{prose(entry['about'])}</p>"
-        f'<p class="buttons"><a class="button strong" href="/addons/{name}.html">Get it</a></p>'
+        f'<p class="buttons"><a class="button strong" href="/addons/{name}">Get it</a></p>'
         "</div></article>"
     )
 
@@ -313,7 +324,7 @@ def addon_page(name: str, entry: dict[str, Any]) -> str:
     steps = "".join(f"<li>{prose(step)}</li>" for step in entry["install"])
     return (
         f'<section class="plate addon"><div class="addon-text">'
-        f'<p class="note"><a href="/addons.html">Addons</a></p><h1>{escape(entry["title"])}</h1>'
+        f'<p class="note"><a href="/addons">Addons</a></p><h1>{escape(entry["title"])}</h1>'
         f'<p class="note">{KINDS[entry["kind"]][0]} by {escape(entry["author"])}, version '
         f'{escape(entry["version"])}, <a href="{escape(entry["source"])}">source code</a> under '
         f"{escape(entry['licence'])}</p>"
@@ -924,7 +935,7 @@ def page_graph(
     description: str,
     shelf: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    url = f"{ADDRESS}/" if path == "index.html" else f"{ADDRESS}/{path}"
+    url = f"{ADDRESS}{route(path)}"
 
     if path == "index.html":
         return [
@@ -949,13 +960,13 @@ def page_graph(
             },
         ]
 
-    if path == "designs.html":
+    if path == "designs/index.html":
         items = [
             {
                 "@type": "ListItem",
                 "position": i,
                 "name": read(name).name,
-                "url": f"{ADDRESS}/designs.html#{name}",
+                "url": f"{ADDRESS}/designs#{name}",
                 "image": f"{ADDRESS}/designs/{name}.png",
                 "description": about,
             }
@@ -981,13 +992,13 @@ def page_graph(
             breadcrumbs([("Discord Profile Studio", f"{ADDRESS}/"), ("Designs", url)]),
         ]
 
-    if path == "addons.html":
+    if path == "addons/index.html":
         items = [
             {
                 "@type": "ListItem",
                 "position": i,
                 "name": entry["title"],
-                "url": f"{ADDRESS}/addons/{name}.html",
+                "url": f"{ADDRESS}/addons/{name}",
                 "description": entry["about"],
             }
             for i, (name, entry) in enumerate(shelf.items(), 1)
@@ -1012,7 +1023,7 @@ def page_graph(
             breadcrumbs([("Discord Profile Studio", f"{ADDRESS}/"), ("Addons", url)]),
         ]
 
-    crumb = MENU.get(path, title.removesuffix(" - Discord Profile Studio"))
+    crumb = MENU.get(route(path).lstrip("/"), title.removesuffix(" - Discord Profile Studio"))
     return [
         website_ref(),
         {
@@ -1032,7 +1043,7 @@ def page_graph(
 
 
 def addon_graph(name: str, entry: dict[str, Any]) -> list[dict[str, Any]]:
-    url = f"{ADDRESS}/addons/{name}.html"
+    url = f"{ADDRESS}/addons/{name}"
     card_image = entry.get("card", {}).get("large_image", {}).get("key")
     valid = isinstance(card_image, str) and card_image.startswith("https://")
     image = card_image if valid else SHARE_IMAGE
@@ -1060,7 +1071,7 @@ def addon_graph(name: str, entry: dict[str, Any]) -> list[dict[str, Any]]:
         breadcrumbs(
             [
                 ("Discord Profile Studio", f"{ADDRESS}/"),
-                ("Addons", f"{ADDRESS}/addons.html"),
+                ("Addons", f"{ADDRESS}/addons"),
                 (entry["title"], url),
             ]
         ),
@@ -1069,7 +1080,7 @@ def addon_graph(name: str, entry: dict[str, Any]) -> list[dict[str, Any]]:
 
 def llms_txt(shelf: dict[str, dict[str, Any]]) -> str:
     addon_lines = "\n".join(
-        f"- [{entry['title']}]({ADDRESS}/addons/{name}.html): {entry['about']}"
+        f"- [{entry['title']}]({ADDRESS}/addons/{name}): {entry['about']}"
         for name, entry in shelf.items()
     )
     return (
@@ -1087,17 +1098,17 @@ def llms_txt(shelf: dict[str, dict[str, Any]]) -> str:
         "\n"
         f"- [Home]({ADDRESS}/): Overview, live activity card and widget editor, 63-language "
         "switcher and installation steps.\n"
-        f"- [Why not CustomRP]({ADDRESS}/customrp.html): Feature comparison with CustomRP and "
+        f"- [Why not CustomRP]({ADDRESS}/customrp): Feature comparison with CustomRP and "
         "steps to import .crp presets.\n"
-        f"- [Designs]({ADDRESS}/designs.html): 12 free Rich Presence, widget and profile designs "
+        f"- [Designs]({ADDRESS}/designs): 12 free Rich Presence, widget and profile designs "
         "to download and import.\n"
-        f"- [Addons]({ADDRESS}/addons.html): Reviewed browser extensions, programs and scripts "
+        f"- [Addons]({ADDRESS}/addons): Reviewed browser extensions, programs and scripts "
         "that drive a Discord profile.\n"
-        f"- [Guide to the window]({ADDRESS}/guide.html): Every part of the window: favourites, "
+        f"- [Guide to the window]({ADDRESS}/guide): Every part of the window: favourites, "
         "presence, widgets, profiles, GIFs and bot tokens.\n"
-        f"- [Presences from other programs]({ADDRESS}/programs.html): Browser extension, desktop "
+        f"- [Presences from other programs]({ADDRESS}/programs): Browser extension, desktop "
         "media players, AI agents (MCP) and JSON pipe protocol.\n"
-        f"- [Command line reference]({ADDRESS}/commands.html): Every dps command, option and "
+        f"- [Command line reference]({ADDRESS}/commands): Every dps command, option and "
         "setting, with examples.\n"
         "\n"
         "## Addons\n"
@@ -1132,8 +1143,7 @@ def build() -> str:
 def meta_tags(
     path: str, title: str, description: str, graph: list[dict[str, Any]] | None = None
 ) -> str:
-    place = "" if path == "index.html" else path
-    canonical = f"{ADDRESS}/{place}"
+    canonical = f"{ADDRESS}{route(path)}"
     lines = [
         f'<link rel="canonical" href="{canonical}">',
         '<meta property="og:type" content="website">',
@@ -1173,9 +1183,9 @@ class PageSpec:
 
 
 def page(app: Path, spec: PageSpec, body: str) -> None:
-    here = Path(spec.path).parts[0].removesuffix(".html")
+    here = Path(spec.path).parts[0]
     menu = "\n".join(
-        f'<a href="/{link}"{" aria-current=page" if Path(link).stem == here else ""}>{text}</a>'
+        f'<a href="/{link}"{" aria-current=page" if link == here else ""}>{text}</a>'
         for link, text in MENU.items()
     )
     text = (SITE / "template.html").read_text(encoding="utf-8")
@@ -1199,7 +1209,9 @@ def page(app: Path, spec: PageSpec, body: str) -> None:
     }.items():
         text = text.replace(f"{{{{{name}}}}}", value)
 
-    (OUT / spec.path).write_text(text, encoding="utf-8")
+    target = OUT / spec.path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
 
 
 def write_extras(app: Path, shelf: dict[str, dict[str, Any]], dates: dict[str, str]) -> None:
@@ -1209,10 +1221,10 @@ def write_extras(app: Path, shelf: dict[str, dict[str, Any]], dates: dict[str, s
         "<p>That address does not match any page on Discord Profile Studio.</p>"
         '<p class="buttons">'
         '<a class="button strong" href="/">Home</a> '
-        '<a class="button" href="/guide.html">Guide</a> '
-        '<a class="button" href="/designs.html">Designs</a> '
-        '<a class="button" href="/addons.html">Addons</a> '
-        '<a class="button" href="/commands.html">Commands</a>'
+        '<a class="button" href="/guide">Guide</a> '
+        '<a class="button" href="/designs">Designs</a> '
+        '<a class="button" href="/addons">Addons</a> '
+        '<a class="button" href="/commands">Commands</a>'
         "</p></section>"
     )
     page(
@@ -1225,22 +1237,11 @@ def write_extras(app: Path, shelf: dict[str, dict[str, Any]], dates: dict[str, s
         not_found,
     )
 
-    # The old addresses of the addons
-    for name in ("extension.html", "extensions.html"):
-        (OUT / name).write_text(
-            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            "<title>Addons - Discord Profile Studio</title>"
-            '<meta http-equiv="refresh" content="0;url=/addons.html">'
-            f'<link rel="canonical" href="{ADDRESS}/addons.html"></head>'
-            '<body><h1>Addons</h1><p><a href="/addons.html">Addons</a></p></body></html>\n',
-            encoding="utf-8",
-        )
-
     (OUT / "llms.txt").write_text(llms_txt(shelf), encoding="utf-8")
 
-    entries = sorted(("" if path == "index.html" else path, date) for path, date in dates.items())
+    entries = sorted((route(path), date) for path, date in dates.items())
     rows = "\n".join(
-        f"  <url><loc>{ADDRESS}/{place}</loc><lastmod>{date}</lastmod></url>"
+        f"  <url><loc>{ADDRESS}{place}</loc><lastmod>{date}</lastmod></url>"
         for place, date in entries
     )
     (OUT / "sitemap.xml").write_text(
@@ -1319,12 +1320,13 @@ def main() -> None:
         )
         body = re.sub(r"\{\{wheel (\w+)\}\}", lambda found: wheel(found[1]), body)
 
-        graph = page_graph(source.name, title, description, shelf)
+        out_path = "index.html" if source.name == "index.html" else f"{source.stem}/index.html"
+        graph = page_graph(out_path, title, description, shelf)
         spec = PageSpec(
-            source.name,
+            out_path,
             title,
             description,
-            meta=meta_tags(source.name, title, description, graph),
+            meta=meta_tags(out_path, title, description, graph),
             head=head if mark_ else "",
         )
         page(app, spec, body)
@@ -1335,10 +1337,10 @@ def main() -> None:
             sources_for_date += [
                 (addons_repo, p) for p in (addons_repo / "addons").glob("*/addon.json")
             ]
-        dates[source.name] = lastmod(*sources_for_date)
+        dates[out_path] = lastmod(*sources_for_date)
 
     for name, entry in shelf.items():
-        path = f"addons/{name}.html"
+        path = f"addons/{name}/index.html"
         title = f"{entry['title']} - Addon for Discord Profile Studio"
         meta = meta_tags(path, title, entry["about"], addon_graph(name, entry))
         page(app, PageSpec(path, title, entry["about"], meta=meta), addon_page(name, entry))

@@ -15,7 +15,7 @@
         const SITE = '../dist/site/';
         const built = async (name) => (await (await fetch(SITE + name)).text()).replaceAll('="/', `="${SITE}`).replaceAll('url(/', `url(${SITE}`).replaceAll('loading="lazy"', '');
         const read = async (name) => new DOMParser().parseFromString(await built(name), 'text/html');
-        const [designs, start] = [await read('designs.html'), await read('index.html')];
+        const [designs, start] = [await read('designs/index.html'), await read('index.html')];
         document.head.append(designs.querySelector('style'));
         document.head.insertAdjacentHTML(
             'beforeend',
