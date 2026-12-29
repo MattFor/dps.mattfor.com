@@ -5,7 +5,7 @@
 
 The website of Discord Profile Studio, a free program that designs whole Discord profiles: guide, designs and addons.
 
-![Four views of dps.mattfor.com: the start page with its live activity card editor, the designs gallery, the addons directory and the interactive window guide](docs/images/showcase.png)
+![Four views of dps.mattfor.com in the dark theme: gears move one Discord profile, card and widget after another into view, then the editor of the start page, the designs and the guide](docs/images/showcase.gif)
 
 ## Features
 
@@ -15,6 +15,9 @@ The website of Discord Profile Studio, a free program that designs whole Discord
 - The guide and the command reference, built from the texts of the
   [program](https://github.com/MattFor/discord-profile-studio)
 - Open to every search engine, AI crawler and archive: `robots.txt`, `sitemap.xml`, `llms.txt` and JSON-LD
+
+- A link preview for Discord and other chat apps: `share/index.html` moves the cards of the built designs, and
+  `site/images/share.gif` is its recording
 
 ## Requirements
 

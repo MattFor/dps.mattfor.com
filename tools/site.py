@@ -39,9 +39,11 @@ REPO = "https://github.com/MattFor/discord-profile-studio"
 SITE_REPO = "https://github.com/MattFor/dps.mattfor.com"
 # The installers of the newest release start with this
 FILES = f"{REPO}/releases/latest/download/Discord-Profile-Studio"
-SHARE_IMAGE = f"{ADDRESS}/images/share.png"
+# share/index.html draws it. A chat app paints the bar beside a link in the theme colour
+SHARE_IMAGE = f"{ADDRESS}/images/share.gif"
+THEME = "#5865f2"
 OG_IMAGE_ALT = (
-    "The start page of Discord Profile Studio, with its logo on a train of gears and a card to edit"
+    "Turning gears move one Discord profile, activity card and widget after another into view"
 )
 LICENCE = "https://opensource.org/license/mit"
 ROBOTS_INDEX = "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
@@ -1135,14 +1137,25 @@ def meta_tags(
         f'<link rel="canonical" href="{canonical}">',
         '<meta property="og:type" content="website">',
         '<meta property="og:site_name" content="Discord Profile Studio">',
+        '<meta property="og:locale" content="en_GB">',
         f'<meta property="og:title" content="{escape(title)}">',
         f'<meta property="og:description" content="{escape(description)}">',
         f'<meta property="og:url" content="{canonical}">',
         f'<meta property="og:image" content="{SHARE_IMAGE}">',
+        '<meta property="og:image:type" content="image/gif">',
         '<meta property="og:image:width" content="1200">',
         '<meta property="og:image:height" content="630">',
         f'<meta property="og:image:alt" content="{OG_IMAGE_ALT}">',
         '<meta name="twitter:card" content="summary_large_image">',
+        f'<meta name="twitter:title" content="{escape(title)}">',
+        f'<meta name="twitter:description" content="{escape(description)}">',
+        f'<meta name="twitter:image" content="{SHARE_IMAGE}">',
+        f'<meta name="twitter:image:alt" content="{OG_IMAGE_ALT}">',
+        f'<meta name="theme-color" content="{THEME}">',
+        (
+            '<link rel="alternate" type="application/json+oembed" title="Discord Profile Studio" '
+            f'href="{ADDRESS}/oembed.json">'
+        ),
     ]
     if graph:
         lines.append(json_ld(graph))

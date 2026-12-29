@@ -2,6 +2,9 @@
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const root = document.documentElement;
 
+// Chat apps paint the bar beside a link in the blue of the logo. The browser gets the colour of the header
+document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--header').trim();
+
 // The site has a dark theme of its own. Dark Reader would only change its colours, after they are on the screen
 if (matchMedia('(prefers-color-scheme: dark)').matches) {
     const lock = document.createElement('meta');

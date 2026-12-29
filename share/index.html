@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- The link preview site/images/share.gif is a recording of this page in the dark theme. The cards are those of the designs. -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Link preview</title>
+    </head>
+    <body>
+        <h1>Discord profiles worth a second look</h1>
+        <p class="name">Discord Profile Studio</p>
+        <div class="stage"><div id="strip"></div></div>
+    </body>
+    <script type="module">
+        // The built site, from a web server at the root of the repository
+        const SITE = '../dist/site/';
+        const built = async (name) => (await (await fetch(SITE + name)).text()).replaceAll('="/', `="${SITE}`).replaceAll('url(/', `url(${SITE}`).replaceAll('loading="lazy"', '');
+        const read = async (name) => new DOMParser().parseFromString(await built(name), 'text/html');
+        const [designs, start] = [await read('designs.html'), await read('index.html')];
+        document.head.append(designs.querySelector('style'));
+        document.head.insertAdjacentHTML(
+            'beforeend',
+            `<style>
+                body {
+                    position: relative;
+                    width: 1200px;
+                    height: 630px;
+                    margin: 0;
+                    padding: 0;
+                    overflow: hidden;
+                }
+                h1 {
+                    position: absolute;
+                    top: 50px;
+                    left: 60px;
+                    width: 560px;
+                    margin: 0;
+                    font-size: 66px;
+                    line-height: 1.12;
+                }
+                .name {
+                    position: absolute;
+                    top: 292px;
+                    left: 62px;
+                    margin: 0;
+                    color: var(--muted);
+                    font-size: 34px;
+                }
+                .train {
+                    top: 606px;
+                    left: 226px;
+                    font-size: 19px;
+                }
+                .stage {
+                    position: absolute;
+                    top: 0;
+                    right: 0;
+                    width: 560px;
+                    height: 630px;
+                    padding: 0;
+                    overflow: hidden;
+                    background-size: 30px 30px;
+                }
+                #strip > div {
+                    display: grid;
+                    height: 630px;
+                    place-content: center;
+                }
+                .card {
+                    zoom: 1.6;
+                }
+            </style>`
+        );
+        document.querySelector('.stage').before(start.querySelector('.train'));
+
+        // Each card stays, then the gears move the strip on to the next one
+        const STEP = 1700;
+        const WAY = 600;
+        const TEETH = 3;
+        const cards = [
+            ['night-harbour', '.profile'],
+            ['side-b', '.card'],
+            ['comet-watch', '.widget'],
+            ['club-chess', '.card'],
+            ['greenhouse', '.profile'],
+            ['morning-run', '.widget'],
+            ['night-train', '.card']
+        ];
+        const strip = document.querySelector('#strip');
+        for (const [design, part] of [...cards, cards[0]]) {
+            const place = document.createElement('div');
+            place.append(designs.querySelector(`#${design} ${part}`).cloneNode(true));
+            strip.append(place);
+        }
+        await Promise.all([...document.images].map((image) => image.decode()));
+        const clocks = [...document.querySelectorAll('[data-clock]')];
+        const gears = [...document.querySelectorAll('[data-teeth]')];
+
+        window.seek = (ms) => {
+            const now = Math.floor(ms / STEP);
+            const part = Math.max(0, ms - now * STEP - (STEP - WAY)) / WAY;
+            const at = now + (1 - Math.cos(Math.PI * part)) / 2;
+            strip.style.transform = `translateY(${(-630 * at).toFixed(1)}px)`;
+            for (const gear of gears) gear.style.rotate = `${(at * TEETH * 360) / gear.dataset.teeth}deg`;
+            clocks.forEach((clock, i) => {
+                const seconds = 754 + i * 1231 + Math.floor(ms / 1000);
+                clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+            });
+        };
+    </script>
+</html>
