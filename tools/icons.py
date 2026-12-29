@@ -8,8 +8,25 @@ from PIL import Image
 ROOT = Path(__file__).parents[1]
 
 
+ICONS = (
+    "ad",
+    "browse",
+    "live",
+    "loop",
+    "loop-one",
+    "music",
+    "pause",
+    "play",
+    "privacy",
+    "search",
+    "shorts",
+    "shuffle",
+    "studio",
+)
+
+
 def main() -> None:
-    for name in ("loop", "loop-one", "shuffle"):
+    for name in ICONS:
         svg = (ROOT / f"tools/icons/{name}.svg").read_text("utf-8")
         data = cairosvg.svg2png(svg.encode(), output_width=512, output_height=512)
         Image.open(io.BytesIO(data)).convert("RGBA").save(
