@@ -11,11 +11,10 @@ The website of Discord Profile Studio, a free program that designs whole Discord
 
 - An activity card and a widget to edit in the page, saved as a file that the program imports
 - Twelve finished designs with their pictures
-- The addon store, and `tools/store.py`, which checks what people submit
+- The page of the [addons](https://github.com/MattFor/discord-profile-studio-addons), with their files and checksums
 - The guide and the command reference, built from the texts of the
   [program](https://github.com/MattFor/discord-profile-studio)
 - Open to every search engine, AI crawler and archive: `robots.txt`, `sitemap.xml`, `llms.txt` and JSON-LD
-
 - A link preview for Discord and other chat apps: `share/index.html` moves the cards of the built designs, and
   `site/images/share.gif` is its recording
 
@@ -23,15 +22,16 @@ The website of Discord Profile Studio, a free program that designs whole Discord
 
 - Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) to build the site and run Python checks.
 - Node.js 24 or newer for site checks and Prettier.
-- A local clone of [MattFor/discord-profile-studio](https://github.com/MattFor/discord-profile-studio) for docs,
-  translations, fonts, icons and the browser extension.
+- A clone of the [program](https://github.com/MattFor/discord-profile-studio) for docs, translations, fonts and icons,
+  and one of the [addons](https://github.com/MattFor/discord-profile-studio-addons).
 
 ## Building
 
-Clone the product repository beside this one, or set `DPS_APP` to an existing clone:
+Clone the three repositories into one folder, or set `DPS_APP` and `DPS_ADDONS` to existing clones:
 
 ```bash
 git clone https://github.com/MattFor/discord-profile-studio
+git clone https://github.com/MattFor/discord-profile-studio-addons
 git clone https://github.com/MattFor/dps.mattfor.com
 cd dps.mattfor.com
 make site

@@ -1,6 +1,7 @@
 .PHONY: site test lint
 
 DPS_APP ?= $(firstword $(wildcard ../../development/python/discord-profile-studio ../discord-profile-studio))
+DPS_ADDONS ?= $(firstword $(wildcard ../../development/python/discord-profile-studio-addons ../discord-profile-studio-addons))
 PY = uv run -q --isolated --no-project --with "$(DPS_APP)[dev]"
 
 define check_app
@@ -9,7 +10,7 @@ endef
 
 site:
 	$(check_app)
-	DPS_APP="$(DPS_APP)" PYTHONPATH="$(DPS_APP)/src" $(PY) python tools/site.py
+	DPS_APP="$(DPS_APP)" DPS_ADDONS="$(DPS_ADDONS)" PYTHONPATH="$(DPS_APP)/src" $(PY) python tools/site.py
 
 test:
 	$(check_app)

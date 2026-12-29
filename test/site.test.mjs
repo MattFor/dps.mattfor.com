@@ -1,5 +1,6 @@
 // node --test test/site.test.mjs   Checks the files that go online: links, metadata, sitemap, robots.txt and llms.txt.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -190,3 +191,12 @@ test('the usual files of a site are there', () =>
         ['favicon.ico', '404.html', 'google51cd551df52b5546.html'].filter((file) => !files.includes(file)),
         []
     ));
+
+test('Firefox gets the update that is on the page', () => {
+    const [{ updates }] = Object.values(JSON.parse(read('download/firefox-updates.json')).addons);
+    const file = readFileSync(join(ROOT, new URL(updates[0].update_link).pathname));
+    const shown = JSON.parse(read('addons/now-playing/addon.json'));
+    assert.equal(updates[0].version, shown.version);
+    assert.equal(updates[0].update_hash, `sha256:${createHash('sha256').update(file).digest('hex')}`);
+    assert.deepEqual(file, readFileSync(join(ROOT, 'addons/now-playing/discord-profile-studio.xpi')));
+});

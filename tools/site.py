@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from html import escape
@@ -37,6 +36,7 @@ SHORT = 30
 ADDRESS = "https://dps.mattfor.com"
 REPO = "https://github.com/MattFor/discord-profile-studio"
 SITE_REPO = "https://github.com/MattFor/dps.mattfor.com"
+ADDONS_REPO = "https://github.com/MattFor/discord-profile-studio-addons"
 # The installers of the newest release start with this
 FILES = f"{REPO}/releases/latest/download/Discord-Profile-Studio"
 # share/index.html draws it. A chat app paints the bar beside a link in the theme colour
@@ -143,27 +143,29 @@ PAGES = {
 }
 
 
-def find_app() -> Path:
-    if given := os.environ.get("DPS_APP"):
-        path = Path(given).expanduser().resolve()
-        if (path / "src/discord_profile_studio").is_dir():
-            return path
-        msg = f"DPS_APP does not point to a discord-profile-studio repository: {path}."
-        raise SystemExit(msg)
-
-    for candidate in (
-        ROOT / "../../development/python/discord-profile-studio",
-        ROOT / "../discord-profile-studio",
-    ):
-        path = candidate.resolve()
-        if (path / "src/discord_profile_studio").is_dir():
-            return path
-
-    msg = (
-        "Discord Profile Studio repository not found; "
-        "set DPS_APP or clone it to ../discord-profile-studio."
+# Another repository of the studio: the folder in the variable, or a clone beside this one
+def find(name: str, variable: str, mark: str) -> Path:
+    given = os.environ.get(variable)
+    places = (
+        [Path(given).expanduser()]
+        if given
+        else [ROOT / "../../development/python" / name, ROOT / ".." / name]
     )
+
+    for place in places:
+        if (place / mark).is_dir():
+            return place.resolve()
+
+    msg = f"No clone of {name} in {places[-1].resolve()}. Clone it there, or set {variable}."
     raise SystemExit(msg)
+
+
+def find_app() -> Path:
+    return find("discord-profile-studio", "DPS_APP", "src/discord_profile_studio")
+
+
+def find_addons() -> Path:
+    return find("discord-profile-studio-addons", "DPS_ADDONS", "addons")
 
 
 def slug(text: str) -> str:
@@ -224,17 +226,17 @@ def document(app: Path, name: str) -> tuple[str, str]:
     return parser.renderer.render(whole, parser.options, {}), links
 
 
-# The files of the browser extension. The one for Firefox is in site/download, with the
-# signature of Mozilla
-def packages(app: Path) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, app / "tools/extension.py"], cwd=tmp, check=True)  # noqa: S603
+# The addons with their files. The browser extension is also in download: every installed one asks
+# there for a newer version
+def packages(source: Path) -> None:
+    subprocess.run([sys.executable, source / "tools/pack.py", OUT / "addons"], check=True)  # noqa: S603
+    download = OUT / "download"
+    download.mkdir()
 
-        for file in (Path(tmp) / "dist").glob("discord-profile-studio*.zip"):
-            shutil.copy(file, OUT / "download")
+    for file in (OUT / "addons/now-playing").glob("discord-profile-studio*"):
+        shutil.copyfile(file, download / file.name)
 
-    # Firefox looks here for a newer one
-    signed = OUT / "download/discord-profile-studio.xpi"
+    signed = download / "discord-profile-studio.xpi"
 
     with ZipFile(signed) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -245,7 +247,7 @@ def packages(app: Path) -> None:
         "update_hash": f"sha256:{hashlib.sha256(signed.read_bytes()).hexdigest()}",
     }
     gecko = manifest["browser_specific_settings"]["gecko"]["id"]
-    (OUT / "download/firefox-updates.json").write_text(
+    (download / "firefox-updates.json").write_text(
         json.dumps({"addons": {gecko: {"updates": [update]}}}, indent=2) + "\n", encoding="utf-8"
     )
 
@@ -256,12 +258,11 @@ def prose(text: str) -> str:
     return re.sub(r'<a href="(?!https://)[^"]*">', "<a>", made)
 
 
-# The addons by their folders in site/addons. The one that is a part of the studio is first, then
-# the newest
+# The addons by their folders. The browser extension is first, then the newest
 def addons() -> dict[str, dict[str, Any]]:
     found = {
         path.parent.name: json.loads(path.read_text(encoding="utf-8"))
-        for path in (SITE / "addons").glob("*/addon.json")
+        for path in (OUT / "addons").glob("*/addon.json")
     }
     return dict(
         sorted(
@@ -295,8 +296,7 @@ def addon_page(name: str, entry: dict[str, Any]) -> str:
     buttons: list[str] = []
 
     for i, (file, systems) in enumerate(entry["files"].items()):
-        # A path is one of the site, a name one beside the entry
-        link = file if file.startswith("/") else f"/addons/{name}/{file}"
+        link = f"/addons/{name}/{file}"
         data = (OUT / link[1:]).read_bytes()
         # Firefox installs its file on a click
         save = "" if file.endswith(".xpi") else " download"
@@ -323,7 +323,8 @@ def addon_page(name: str, entry: dict[str, Any]) -> str:
         '<p>It needs the <a href="/#install">studio</a> on the same computer.</p></section>'
         "<section><h2>Checksums</h2><p>The SHA-256 of each file, as it was reviewed:</p>"
         f'<div class="wide"><table>{"".join(rows)}</table></div>'
-        f'<p>Report a problem with this addon <a href="{REPO}/issues">here</a>.</p></section>'
+        "<p>Report a problem with this addon "
+        f'<a href="{ADDONS_REPO}/issues/new?template=problem.yml">here</a>.</p></section>'
     )
 
 
@@ -1105,12 +1106,12 @@ def llms_txt(shelf: dict[str, dict[str, Any]]) -> str:
         "\n"
         "## Source and downloads\n"
         "\n"
-        f"- [Product source on GitHub]({REPO}): Source code, issue tracker and addon submission "
-        "form.\n"
+        f"- [Product source on GitHub]({REPO}): Source code and issue tracker.\n"
         f"- [Product mirror on Codeberg](https://codeberg.org/MattFor/discord-profile-studio): "
         "Mirror of the product repository.\n"
-        f"- [Website source on GitHub]({SITE_REPO}): Pages, generator, designs and addon store "
-        "entries.\n"
+        f"- [Addons on GitHub]({ADDONS_REPO}): Source code and releases of the addons, and the "
+        "form to submit one.\n"
+        f"- [Website source on GitHub]({SITE_REPO}): Pages, generator and designs.\n"
         f"- [Releases]({REPO}/releases/latest): Windows installer and portable zip, macOS DMG, "
         "Linux AppImage, .deb, .rpm and portable archive.\n"
         "- [PyPI package](https://pypi.org/project/discord-profile-studio/): Python package for "
@@ -1275,7 +1276,7 @@ def write_docs(app: Path, shelf: dict[str, dict[str, Any]], dates: dict[str, str
 
 
 def main() -> None:
-    app = find_app()
+    app, addons_repo = find_app(), find_addons()
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(
         SITE,
@@ -1287,7 +1288,7 @@ def main() -> None:
     (OUT / "images/rack.svg").write_text(rack(), encoding="utf-8")
     fonts(app)
     dates: dict[str, str] = {}
-    packages(app)
+    packages(addons_repo)
     shelf = addons()
     tiles = [addon(name, entry) for name, entry in shelf.items()]
     fill = {
@@ -1331,17 +1332,19 @@ def main() -> None:
         if source.name == "designs.html":
             sources_for_date += [(ROOT, p) for p in (SITE / "designs").glob("*.json")]
         elif source.name == "addons.html":
-            sources_for_date += [(ROOT, p) for p in (SITE / "addons").glob("*/addon.json")]
+            sources_for_date += [
+                (addons_repo, p) for p in (addons_repo / "addons").glob("*/addon.json")
+            ]
         dates[source.name] = lastmod(*sources_for_date)
-
-    (OUT / "addons").mkdir(exist_ok=True)
 
     for name, entry in shelf.items():
         path = f"addons/{name}.html"
         title = f"{entry['title']} - Addon for Discord Profile Studio"
         meta = meta_tags(path, title, entry["about"], addon_graph(name, entry))
         page(app, PageSpec(path, title, entry["about"], meta=meta), addon_page(name, entry))
-        dates[path] = max(entry["added"], file_date(ROOT, SITE / "addons" / name / "addon.json"))
+        dates[path] = max(
+            entry["added"], file_date(addons_repo, addons_repo / "addons" / name / "addon.json")
+        )
 
     write_docs(app, shelf, dates)
     write_extras(app, shelf, dates)
