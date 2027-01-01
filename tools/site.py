@@ -149,7 +149,7 @@ def find(name: str, variable: str, mark: str) -> Path:
     places = (
         [Path(given).expanduser()]
         if given
-        else [ROOT / "../../development/python" / name, ROOT / ".." / name]
+        else [ROOT / "../../projects/python" / name, ROOT / ".." / name]
     )
 
     for place in places:
